@@ -5,6 +5,12 @@ This project compares two ways to minimize the 2D Rosenbrock function:
 - A reinforcement-learning policy trained with REINFORCE
 - A standard gradient-based optimizer using L-BFGS-B
 
+## Project Structure
+
+- `rosenbrock_rl/`: reusable package with the objective, grid helpers, Q-learning agent, L-BFGS-B baseline, experiment logic, and plotting code.
+- `rosenbrock_rl_vs_optimization.py`: thin entry script for running the full experiment.
+- `run_experiment.py`: alternate runner that uses the reusable package.
+
 ## What the script does
 
 The script:
@@ -16,7 +22,13 @@ The script:
 
 ## Files
 
-- `rosenbrock_rl_vs_optimization.py`: full experiment, training, evaluation, and plotting.
+- `rosenbrock_rl/objective.py`: Rosenbrock function and gradient.
+- `rosenbrock_rl/grid.py`: state/grid conversion helpers.
+- `rosenbrock_rl/q_learning.py`: RL agent and training logic.
+- `rosenbrock_rl/lbfgsb.py`: standard optimization baseline.
+- `rosenbrock_rl/experiment.py`: evaluation and reporting.
+- `rosenbrock_rl/plots.py`: saved figures.
+- `rosenbrock_rl_vs_optimization.py`: main entry point.
 
 ## Requirements
 
