@@ -71,3 +71,38 @@ def save_plots(agent: QLearningAgent, history: dict[str, list[float]], rows: lis
     fig.tight_layout()
     fig.savefig(output_dir / "final_values.png", dpi=180)
     plt.close(fig)
+
+    # Presentation-friendly summary with objective value and step-count comparison.
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.8))
+    labels = [f"S{i + 1}" for i in range(len(rows))]
+    index = np.arange(len(rows))
+    width = 0.38
+
+    rl_values = np.array([row.rl_final_value for row in rows], dtype=float)
+    opt_values = np.array([row.opt_final_value for row in rows], dtype=float)
+    axes[0].bar(index - width / 2, rl_values, width=width, label="RL", color="#d94801")
+    axes[0].bar(index + width / 2, opt_values, width=width, label="L-BFGS-B", color="#08519c")
+    axes[0].set_yscale("log")
+    axes[0].set_title("Final objective by start")
+    axes[0].set_xlabel("Start")
+    axes[0].set_ylabel("f(x) (log scale)")
+    axes[0].set_xticks(index)
+    axes[0].set_xticklabels(labels)
+    axes[0].legend()
+
+    rl_steps = np.array([row.rl_steps for row in rows], dtype=float)
+    opt_steps = np.array([row.opt_steps for row in rows], dtype=float)
+    axes[1].plot(index, rl_steps, marker="o", linewidth=2, label="RL", color="#d94801")
+    axes[1].plot(index, opt_steps, marker="s", linewidth=2, label="L-BFGS-B", color="#08519c")
+    axes[1].set_title("Steps to finish by start")
+    axes[1].set_xlabel("Start")
+    axes[1].set_ylabel("Steps")
+    axes[1].set_xticks(index)
+    axes[1].set_xticklabels(labels)
+    axes[1].grid(alpha=0.25)
+    axes[1].legend()
+
+    fig.suptitle("Rosenbrock: RL vs Classical Optimization", fontsize=13)
+    fig.tight_layout()
+    fig.savefig(output_dir / "professor_summary.png", dpi=200)
+    plt.close(fig)

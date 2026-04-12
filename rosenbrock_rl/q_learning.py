@@ -4,7 +4,18 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .config import ACTION_STEPS, BOUNDS, GLOBAL_SEED, GRID_SIZE, TARGET
+from .config import (
+    ACTION_STEPS,
+    BOUNDS,
+    EVAL_GOAL_DISTANCE,
+    EVAL_MAX_STEPS,
+    GLOBAL_SEED,
+    GRID_SIZE,
+    TARGET,
+    TRAIN_EPISODES,
+    TRAIN_GOAL_VALUE,
+    TRAIN_HORIZON,
+)
 from .grid import clip_state, index_to_state, state_to_index
 from .objective import rosenbrock
 
@@ -43,8 +54,8 @@ class QLearningAgent:
 
 
 def train_q_learning(
-    episodes: int = 9000,
-    horizon: int = 60,
+    episodes: int = TRAIN_EPISODES,
+    horizon: int = TRAIN_HORIZON,
     reward_penalty: float = 0.001,
     seed: int = GLOBAL_SEED,
 ) -> tuple[QLearningAgent, QLearningHistory]:
@@ -70,7 +81,7 @@ def train_q_learning(
             episode_return += reward
             state = next_state
 
-            if next_value < 1e-10:
+            if next_value < TRAIN_GOAL_VALUE:
                 break
 
         agent.decay_exploration()
@@ -81,7 +92,7 @@ def train_q_learning(
     return agent, history
 
 
-def run_policy(agent: QLearningAgent, start: np.ndarray, steps: int = 60) -> np.ndarray:
+def run_policy(agent: QLearningAgent, start: np.ndarray, steps: int = EVAL_MAX_STEPS) -> np.ndarray:
     state = index_to_state(state_to_index(np.asarray(start, dtype=float)))
     path = [state.copy()]
     for _ in range(steps):
@@ -90,6 +101,6 @@ def run_policy(agent: QLearningAgent, start: np.ndarray, steps: int = 60) -> np.
         next_state = clip_state(state + ACTION_STEPS[action])
         path.append(next_state.copy())
         state = next_state
-        if np.linalg.norm(state - TARGET) < 1e-5:
+        if np.linalg.norm(state - TARGET) < EVAL_GOAL_DISTANCE:
             break
     return np.vstack(path)

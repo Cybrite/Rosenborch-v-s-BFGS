@@ -51,6 +51,7 @@ The script writes these plots to `results/`:
 - `trajectories.png`
 - `training_curve.png`
 - `final_values.png`
+- `professor_summary.png`
 
 ## Notes
 
