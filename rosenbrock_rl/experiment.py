@@ -5,20 +5,34 @@ from dataclasses import dataclass
 import numpy as np
 
 from .config import BOUNDS, GLOBAL_SEED, SUCCESS_VALUE_THRESHOLD, TARGET
-from .lbfgsb import optimize_with_lbfgsb
+from .classical_optimizers import (
+    optimize_with_fibonacci_gd,
+    optimize_with_interval_halving_gd,
+    optimize_with_differential_evolution,
+    optimize_with_lbfgsb,
+    optimize_with_newton,
+)
 from .objective import rosenbrock
 from .q_learning import QLearningAgent, run_policy, train_q_learning
 
 
 @dataclass
+class MethodMetrics:
+    final_value: float
+    distance: float
+    steps: int
+    path: np.ndarray
+
+
+@dataclass
 class ComparisonRow:
     start: np.ndarray
-    rl_final_value: float
-    rl_distance: float
-    rl_steps: int
-    opt_final_value: float
-    opt_distance: float
-    opt_steps: int
+    rl: MethodMetrics
+    lbfgsb: MethodMetrics
+    differential_evolution: MethodMetrics
+    newton: MethodMetrics
+    fibonacci: MethodMetrics
+    interval_halving: MethodMetrics
 
 
 def make_test_starts(seed: int = GLOBAL_SEED, count: int = 8) -> np.ndarray:
@@ -26,40 +40,61 @@ def make_test_starts(seed: int = GLOBAL_SEED, count: int = 8) -> np.ndarray:
     return rng.uniform(low=BOUNDS[:, 0], high=BOUNDS[:, 1], size=(count, 2))
 
 
+def _metrics_from_path(path: np.ndarray) -> MethodMetrics:
+    end = np.asarray(path[-1], dtype=float)
+    return MethodMetrics(
+        final_value=rosenbrock(end),
+        distance=float(np.linalg.norm(end - TARGET)),
+        steps=len(path) - 1,
+        path=np.asarray(path, dtype=float),
+    )
+
+
 def evaluate_methods(agent: QLearningAgent, starts: np.ndarray) -> list[ComparisonRow]:
     rows: list[ComparisonRow] = []
-    for start in starts:
+    for index, start in enumerate(starts):
         rl_path = run_policy(agent, start)
-        opt = optimize_with_lbfgsb(start)
-        rl_end = rl_path[-1]
-        opt_end = opt.path[-1]
+        lbfgsb = optimize_with_lbfgsb(start)
+        differential_evolution = optimize_with_differential_evolution(start, seed=GLOBAL_SEED + 500 + index)
+        newton = optimize_with_newton(start)
+        fibonacci = optimize_with_fibonacci_gd(start)
+        interval_halving = optimize_with_interval_halving_gd(start)
         rows.append(
             ComparisonRow(
                 start=np.asarray(start, dtype=float),
-                rl_final_value=rosenbrock(rl_end),
-                rl_distance=float(np.linalg.norm(rl_end - TARGET)),
-                rl_steps=len(rl_path) - 1,
-                opt_final_value=rosenbrock(opt_end),
-                opt_distance=float(np.linalg.norm(opt_end - TARGET)),
-                opt_steps=len(opt.path) - 1,
+                rl=_metrics_from_path(rl_path),
+                lbfgsb=_metrics_from_path(lbfgsb.path),
+                differential_evolution=_metrics_from_path(differential_evolution.path),
+                newton=_metrics_from_path(newton.path),
+                fibonacci=_metrics_from_path(fibonacci.path),
+                interval_halving=_metrics_from_path(interval_halving.path),
             )
         )
     return rows
 
 
-def summarize(rows: list[ComparisonRow]) -> dict[str, float]:
-    rl_final_values = [row.rl_final_value for row in rows]
-    opt_final_values = [row.opt_final_value for row in rows]
-    return {
-        "rl_final_value_mean": float(np.mean(rl_final_values)),
-        "rl_distance_mean": float(np.mean([row.rl_distance for row in rows])),
-        "rl_steps_mean": float(np.mean([row.rl_steps for row in rows])),
-        "rl_success_rate": float(np.mean([value < SUCCESS_VALUE_THRESHOLD for value in rl_final_values])),
-        "opt_final_value_mean": float(np.mean(opt_final_values)),
-        "opt_distance_mean": float(np.mean([row.opt_distance for row in rows])),
-        "opt_steps_mean": float(np.mean([row.opt_steps for row in rows])),
-        "opt_success_rate": float(np.mean([value < SUCCESS_VALUE_THRESHOLD for value in opt_final_values])),
+def summarize(rows: list[ComparisonRow]) -> dict[str, dict[str, float]]:
+    method_names = {
+        "rl": "RL",
+        "lbfgsb": "L-BFGS-B",
+        "differential_evolution": "Differential Evolution",
+        "newton": "Newton",
+        "fibonacci": "Fibonacci GD",
+        "interval_halving": "Interval Halving GD",
     }
+    summary: dict[str, dict[str, float]] = {}
+
+    for attr, label in method_names.items():
+        metrics = [getattr(row, attr) for row in rows]
+        final_values = [metric.final_value for metric in metrics]
+        summary[label] = {
+            "final_value_mean": float(np.mean(final_values)),
+            "distance_mean": float(np.mean([metric.distance for metric in metrics])),
+            "steps_mean": float(np.mean([metric.steps for metric in metrics])),
+            "success_rate": float(np.mean([value < SUCCESS_VALUE_THRESHOLD for value in final_values])),
+        }
+
+    return summary
 
 
 def print_report(rows: list[ComparisonRow], train_time: float, eval_time: float) -> None:
@@ -67,21 +102,23 @@ def print_report(rows: list[ComparisonRow], train_time: float, eval_time: float)
     print("=== Rosenbrock comparison ===")
     print(f"Training time: {train_time:.2f} s")
     print(f"Evaluation time: {eval_time:.2f} s")
-    print(f"RL average final value: {summary['rl_final_value_mean']:.6e}")
-    print(f"RL average distance to optimum: {summary['rl_distance_mean']:.6e}")
-    print(f"RL average steps: {summary['rl_steps_mean']:.2f}")
-    print(f"RL success rate (f(x) < {SUCCESS_VALUE_THRESHOLD:.0e}): {summary['rl_success_rate'] * 100:.1f}%")
-    print(f"L-BFGS-B average final value: {summary['opt_final_value_mean']:.6e}")
-    print(f"L-BFGS-B average distance to optimum: {summary['opt_distance_mean']:.6e}")
-    print(f"L-BFGS-B average steps: {summary['opt_steps_mean']:.2f}")
-    print(f"L-BFGS-B success rate (f(x) < {SUCCESS_VALUE_THRESHOLD:.0e}): {summary['opt_success_rate'] * 100:.1f}%")
+    for label, stats in summary.items():
+        print(f"{label} average final value: {stats['final_value_mean']:.6e}")
+        print(f"{label} average distance to optimum: {stats['distance_mean']:.6e}")
+        print(f"{label} average steps: {stats['steps_mean']:.2f}")
+        print(f"{label} success rate (f(x) < {SUCCESS_VALUE_THRESHOLD:.0e}): {stats['success_rate'] * 100:.1f}%")
+        print()
     print()
     print("Per-start details:")
     for index, row in enumerate(rows, start=1):
         print(
             f"  {index}. start={row.start}, "
-            f"rl_f={row.rl_final_value:.3e}, rl_dist={row.rl_distance:.3e}, rl_steps={row.rl_steps}, "
-            f"opt_f={row.opt_final_value:.3e}, opt_dist={row.opt_distance:.3e}, opt_steps={row.opt_steps}"
+            f"rl_f={row.rl.final_value:.3e}, rl_dist={row.rl.distance:.3e}, rl_steps={row.rl.steps}, "
+            f"lbfgsb_f={row.lbfgsb.final_value:.3e}, lbfgsb_dist={row.lbfgsb.distance:.3e}, lbfgsb_steps={row.lbfgsb.steps}, "
+            f"de_f={row.differential_evolution.final_value:.3e}, de_dist={row.differential_evolution.distance:.3e}, de_steps={row.differential_evolution.steps}, "
+            f"newton_f={row.newton.final_value:.3e}, newton_dist={row.newton.distance:.3e}, newton_steps={row.newton.steps}, "
+            f"fib_f={row.fibonacci.final_value:.3e}, fib_dist={row.fibonacci.distance:.3e}, fib_steps={row.fibonacci.steps}, "
+            f"ih_f={row.interval_halving.final_value:.3e}, ih_dist={row.interval_halving.distance:.3e}, ih_steps={row.interval_halving.steps}"
         )
 
 
